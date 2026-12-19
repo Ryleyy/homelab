@@ -1,6 +1,6 @@
 # Homelab
 
-My home server and network: an Unraid box running about 30 containers behind a reverse proxy and Cloudflare, on a segmented MikroTik network. It's where I try things before I'd trust them at work.
+My home server and network: an Unraid box running about 30 containers behind a reverse proxy and Cloudflare, on a MikroTik network. It's where I try things before I'd trust them at work.
 
 ## Hardware
 
@@ -11,8 +11,7 @@ My home server and network: an Unraid box running about 30 containers behind a r
 
 ## Network
 
-- **Segmentation:** IoT devices sit on their own VLAN, with a separate SSID, DHCP scope and firewall rules that isolate it from the main LAN.
-- **Traffic priority:** queue rules give my gaming PC priority over server downloads. I started with CAKE, but it pinned a router core near 90% and capped downloads around 400 Mb/s, so I'm replacing it.
+- **Traffic priority:** an fq_codel queue tree caps downloads just under the line rate, so the queue builds on the router instead of at the ISP. Mangle rules mark each connection by device: my gaming PC gets first claim on bandwidth, everything else comes next, and the Unraid server goes last with a 50 Mb/s floor. I started with CAKE, but it maxed out one router core at about 400 Mb/s. fq_codel shapes about 880 Mb/s with no added latency under load.
 - **Split-horizon DNS:** each service has one hostname. On the LAN, the router resolves it straight to Nginx Proxy Manager. Outside, Cloudflare answers.
 - **Remote access:** I administer the network over MikroTik's Back To Home (WireGuard) VPN. Public services come in through Cloudflare, either over a Cloudflare Tunnel or through DNS-only records that the DDNS container keeps pointed at my home IP.
 
