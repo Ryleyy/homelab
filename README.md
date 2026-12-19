@@ -37,6 +37,30 @@ My home server and network: an Unraid box running about 30 containers behind a r
 | Fireshare | `shaneisrael/fireshare` | fireshare | Game clip sharing with GPU transcoding. |
 | Crafty 4 | `arcadiatechnology/crafty-4` | crafty | Minecraft server manager. |
 
+## Media automation
+
+| Service | Image | Docker network | Notes |
+| --- | --- | --- | --- |
+| Gluetun | `qmcgaw/gluetun` | servarr | WireGuard VPN client (ProtonVPN) with port forwarding and a built-in kill switch. |
+| qBittorrent | `binhex/arch-qbittorrent` | Gluetun's | Runs inside Gluetun's network namespace, so it has no route out except the tunnel. |
+| qui | `autobrr/qui` | servarr | Web UI for qBittorrent. |
+| Prowlarr | `linuxserver/prowlarr` | servarr | Manages indexers once and syncs them to Sonarr and Radarr. |
+| FlareSolverr | `flaresolverr/flaresolverr` | servarr | Gets Prowlarr past Cloudflare challenges on indexer sites. |
+| autobrr | `autobrr/autobrr` | servarr | Grabs new releases from announce feeds as they post. |
+| Sonarr / Radarr | `linuxserver/sonarr`, `linuxserver/radarr` | servarr | TV and movie management. |
+| Sportarr | `sportarr/sportarr` | servarr | The same idea for sporting events. |
+| Profilarr | `dictionarry-hub/profilarr` | servarr | Syncs community quality profiles into Sonarr and Radarr instead of maintaining them by hand. |
+| NewtArr | `tobin2010/newtarr` | servarr | Slowly searches for missing episodes and quality upgrades without hammering indexers. |
+| Sortarr | `jaredharper1/sortarr` | servarr | Read-only library analytics: missing media, mismatches, space use. |
+| Seerr | `seerr-team/seerr` | servarr | Lets Plex users request movies and shows. |
+
+How it fits together:
+
+- **VPN only for downloads.** qBittorrent shares Gluetun's network stack instead of having its own, so if the tunnel drops, its traffic stops rather than leaking out the home connection. Gluetun opens an outbound exception for the LAN only, so the web UI still works locally.
+- **Forwarded port, handled automatically.** Gluetun requests a forwarded port from the VPN provider, and qBittorrent reads it from Gluetun's control server and updates its listening port, so incoming connections keep working when the port changes.
+- **One data share for hardlinks.** Downloads land in `/data/torrents`, and Sonarr and Radarr see the whole `/data` share, so imports into the media library are instant hardlinks, not copies, and seeding continues from the same files.
+- **Nothing published to the host.** None of these containers map a host port. Nginx Proxy Manager reaches them over the `servarr` network.
+
 ## Design choices
 
 - **One network per app stack.** Immich, Vaultwarden, Frigate, the tools and the rest each get their own Docker network, so containers only reach what they need.
