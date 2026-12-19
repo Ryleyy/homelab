@@ -1,0 +1,110 @@
+# Frigate 0.18 - one Reolink E1 Zoom (4K, H.265) on 5 GHz Wi-Fi
+#
+# Three paths per camera:
+#   - main stream (H.265, full 4K) goes straight to disk, no re-encode
+#   - sub stream (H.264) feeds object detection
+#   - live view uses the native streams; a transcoded H.264 stream is left
+#     commented out for browsers that can't play H.265
+#
+# Credentials come from environment variables on the container
+# (Frigate only substitutes variables that start with FRIGATE_).
+
+mqtt:
+  enabled: false
+
+tls:
+  enabled: false
+
+auth:
+  session_length: 604800   # 7 days
+
+go2rtc:
+  streams:
+    BrigglesCam_main:
+      - rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@<camera-ip>:554/<main-stream-path>
+    BrigglesCam_sub:
+      - rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@<camera-ip>:554/<sub-stream-path>
+    # BrigglesCam_live:
+    #   - "ffmpeg:BrigglesCam_main#video=h264#audio=copy#audio=opus"
+
+cameras:
+  BrigglesCam:
+    ffmpeg:
+      apple_compatibility: true   # 4K recordings are H.265; needed for Safari/iOS playback
+
+      output_args:
+        record: preset-record-generic-audio-copy
+
+      inputs:
+        - path: rtsp://127.0.0.1:8554/BrigglesCam_main   # H.265 native, full 4K to disk
+          input_args: preset-rtsp-restream
+          roles:
+            - record
+            - audio
+
+        - path: rtsp://127.0.0.1:8554/BrigglesCam_sub    # H.264 sub stream for detection
+          input_args: preset-rtsp-restream
+          roles:
+            - detect
+
+    live:
+      streams:
+        Main: BrigglesCam_main
+        # 1080p: BrigglesCam_live    # H.264 transcode, full-res live in MSE
+        Sub: BrigglesCam_sub         # H.264 native sub, low-bandwidth fallback
+
+    onvif:
+      host: <camera-ip>
+      port: 8000
+      user: "{FRIGATE_RTSP_USER}"
+      password: "{FRIGATE_RTSP_PASSWORD}"
+
+    record:
+      enabled: true
+      continuous:
+        days: 3
+      motion:
+        days: 7
+      alerts:
+        retain:
+          days: 30
+          mode: all
+      detections:
+        retain:
+          days: 30
+          mode: all
+
+    detect:
+      enabled: true
+
+    audio:
+      enabled: true
+
+# face_recognition:
+#   enabled: True
+
+# Transcription runs on the CPU with the small model to keep the 4 GB GPU free for detection
+audio_transcription:
+  enabled: true
+  device: CPU
+  model_size: small
+
+detectors:
+  onnx:
+    type: onnx
+
+model:
+  model_type: yolonas
+  width: 320
+  height: 320
+  input_pixel_format: bgr
+  input_tensor: nchw
+  path: /config/yolo_nas_s.onnx
+  labelmap_path: /labelmap/coco-80.txt
+
+# semantic_search:
+#   enabled: True
+#   model: jinav1
+#   model_size: small
+
+version: 0.18-0
